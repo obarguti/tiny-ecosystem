@@ -13,7 +13,7 @@ from typing import Dict, List, Sequence, Tuple
 
 import pygame
 
-from graphics.animals import mix, shade
+from graphics.animals import fast_alpha, mix, shade
 from simulation.animals import Decor
 
 Color = Tuple[int, int, int]
@@ -77,12 +77,12 @@ class Environment:
         self.flower_colors = [rng.choice([(255, 250, 240), (244, 150, 180), (255, 214, 90),
                                           (176, 150, 226), (255, 170, 110)]) for _ in self.flowers]
         self._tuft_cache: Dict[Tuple[int, int, int], pygame.Surface] = {}
-        self.layer = pygame.Surface(self.size, pygame.SRCALPHA)
+        self.layer = pygame.Surface(self.size)          # ground + grass + flowers, redrawn when they change
         self._layer_key = None
         self.decor_sprites: Dict[Tuple[str, int], pygame.Surface] = {}
         for kind in ("rock", "bush"):
             for v in range(4):
-                self.decor_sprites[(kind, v)] = self._make_decor_sprite(kind, v, rng)
+                self.decor_sprites[(kind, v)] = fast_alpha(self._make_decor_sprite(kind, v, rng))
 
     # ------------------------------------------------------------ ground
     def _make_buckets(self, rng: random.Random) -> List[pygame.Surface]:
@@ -160,7 +160,7 @@ class Environment:
             col = shade(base, 0.9 + 0.1 * hf)
             pygame.draw.polygon(s, shade(col, 0.82), [(bx - width / 2, by), (bx, by), (tipx, tipy)])
             pygame.draw.polygon(s, shade(col, 1.12), [(bx, by), (bx + width / 2, by), (tipx, tipy)])
-        self._tuft_cache[key] = s
+        self._tuft_cache[key] = fast_alpha(s)
         return s
 
     def grass_layer(self, grass: Sequence[Sequence[float]], t: float) -> pygame.Surface:
@@ -171,7 +171,8 @@ class Environment:
             return self.layer
         self._layer_key = key
         layer, c = self.layer, self.cell
-        layer.fill((0, 0, 0, 0))
+        layer.blit(self.ground, (0, 0))
+        blits = []
         for y in range(self.rows):
             lv_row = self.cell_level[y]
             for x in range(self.cols):
@@ -180,7 +181,8 @@ class Environment:
                 bx, by = x * c, y * c
                 for ox, oy, var, ph in self.tufts[y][x][:cnt]:
                     sp = self.tuft(lvl, var, (sway + ph) % SWAY_FRAMES)
-                    layer.blit(sp, (bx + ox - TUFT_W / 2, by + oy - TUFT_H + 3))
+                    blits.append((sp, (bx + ox - TUFT_W / 2, by + oy - TUFT_H + 3)))
+        layer.fblits(blits)
         # flowers only grow where grass is present
         for d, col in zip(self.flowers, self.flower_colors):
             if grass[d.y][d.x] > 30:

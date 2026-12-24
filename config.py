@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import dataclass, fields
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(HERE, "config.json")
 DEFAULTS_PATH = os.path.join(HERE, "defaults.json")
+FONT_DIR = os.path.join(HERE, "assets", "fonts")     # bundled: a browser has no system fonts
+IS_WEB = sys.platform == "emscripten"               # running in a browser (see web/build.py)
 
 
 @dataclass

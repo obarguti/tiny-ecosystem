@@ -68,10 +68,14 @@ def build_csv(world: World, challenge=None, now: Optional[datetime] = None) -> s
     return out.getvalue()
 
 
+def export_name(world: World) -> str:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return "tiny_ecosystem_seed%d_day%d_%s.csv" % (world.seed, world.day, stamp)
+
+
 def write_export(world: World, folder: str, challenge=None) -> str:
     os.makedirs(folder, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    path = os.path.join(folder, "tiny_ecosystem_seed%d_day%d_%s.csv" % (world.seed, world.day, stamp))
+    path = os.path.join(folder, export_name(world))
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(build_csv(world, challenge))
     return path

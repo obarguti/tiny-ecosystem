@@ -14,6 +14,16 @@ python main.py --challenge 2                   # jump straight into a challenge
 python main.py --screenshot shot.png --days 60 --seed 3 --select 5   # headless snapshot
 ```
 
+## Play in a browser
+
+```bash
+python -m pip install -r web/requirements.txt  # pygbag
+python web/build.py --serve                    # build, then open http://127.0.0.1:8000
+```
+
+The page is built into `build/web/`; it needs an internet connection because the Python runtime loads from
+pygbag's CDN. In the browser, **Export CSV** downloads the file instead of saving it to `exports/`.
+
 ## How to play
 
 | Do this | To get this |
@@ -61,6 +71,8 @@ simulation/             world.py, animals.py, rules.py    <- no Pygame in here
 graphics/               renderer.py, animals.py, environment.py
 ui/                     interface.py, graph.py
 gameplay/               challenges.py, explain.py
+assets/                 fonts (Selawik, SIL Open Font License)
+web/                    build.py makes the browser version
 tests/                  test_simulation.py, test_gameplay.py, balance.py, smoke_ui.py
 ```
 

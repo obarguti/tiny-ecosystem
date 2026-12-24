@@ -135,7 +135,7 @@ class Renderer:
                 dx, dy = (x - 11.5) / 12.0, (y - 7.5) / 8.0
                 d = min(1.0, math.hypot(dx, dy) / 1.25)
                 small.set_at((x, y), (20, 40, 10, int(max(0.0, d - 0.55) * 120)))
-        return pygame.transform.smoothscale(small, (self.world_w, self.world_h))
+        return art.fast_alpha(pygame.transform.smoothscale(small, (self.world_w, self.world_h)))
 
     def _vis(self, a: Animal) -> Vis:
         v = self.vis.get(a.id)
@@ -276,7 +276,7 @@ class Renderer:
     def _store(self, key: tuple, s: pygame.Surface) -> None:
         if len(self.sprites) > 6000:
             self.sprites.clear()
-        self.sprites[key] = s
+        self.sprites[key] = art.fast_alpha(s)
 
     def _animal_sprite(self, a: Animal, dt: float = 0.0) -> Tuple[pygame.Surface, Tuple[int, int], float, float]:
         """-> sprite, anchor offset (feet in sprite), lift, scale"""
@@ -332,7 +332,6 @@ class Renderer:
         screen.blit(self.backdrop, (0, 0))
 
         layer = env.grass_layer(world.grass, self.time)
-        view.blit(env.ground, (0, 0))
         view.blit(layer, (0, 0))
 
         # hover highlight for placement tools

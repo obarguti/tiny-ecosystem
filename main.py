@@ -6,8 +6,9 @@ Run:  python main.py            (play)
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
-import sys
+import random
 import time
 from typing import List, Optional
 
@@ -19,9 +20,19 @@ from gameplay.challenges import CHALLENGES, Challenge, ChallengeRun
 from gameplay.explain import explain
 from graphics.renderer import Renderer
 from simulation import rules
-from simulation.export import write_export
+from simulation.export import build_csv, export_name, write_export
 from simulation.world import Params, World
 from ui.interface import PRESETS, SPEEDS, TOOLS, Interface
+
+
+def browser_download(name: str, text: str) -> None:
+    """Hand a text file to the player through the browser (web build only)."""
+    import platform                             # pygbag adds the JavaScript bridge to this module
+    window = platform.window
+    link = window.document.createElement("a")
+    link.href = "data:text/csv;charset=utf-8," + window.encodeURIComponent(text)
+    link.download = name
+    link.click()
 
 
 class Game:
@@ -123,6 +134,11 @@ class Game:
         self.renderer.update(dt)
 
     def export(self) -> None:
+        if C.IS_WEB:
+            name = export_name(self.world)
+            browser_download(name, build_csv(self.world, self.challenge))
+            self.toast = ("Downloaded " + name, self.ui.now + 6.0)
+            return
         path = write_export(self.world, os.path.join(C.HERE, "exports"), self.challenge)
         print("exported", path)
         self.toast = ("Saved exports/" + os.path.basename(path), self.ui.now + 6.0)
@@ -335,7 +351,7 @@ class Game:
         self.ui.draw_tooltip(self.screen, self, mouse)
 
 
-def main(argv=None) -> int:
+async def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Tiny Ecosystem")
     ap.add_argument("--seed", type=int, default=None, help="world seed")
     ap.add_argument("--screenshot", metavar="PNG", help="run headless, save a screenshot and exit")
@@ -345,14 +361,19 @@ def main(argv=None) -> int:
     ap.add_argument("--modal", choices=["intro", "menu", "outcome", "setup"], help="(screenshot) show a dialog")
     ap.add_argument("--tool", choices=[t[0] for t in TOOLS], help="(screenshot) active tool")
     ap.add_argument("--select", type=int, default=None, help="(screenshot) select the animal with this id")
-    args = ap.parse_args(argv)
+    args = ap.parse_args([] if C.IS_WEB else argv)
 
+    if C.IS_WEB:
+        random.seed(time.time_ns())             # a browser starts Python with the same "random" state every visit
     if args.screenshot:
         os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
     pygame.init()
     pygame.display.set_caption("Tiny Ecosystem v" + VERSION)
-    flags = pygame.SCALED | pygame.RESIZABLE if not args.screenshot else 0
+    flags = 0 if args.screenshot or C.IS_WEB else pygame.SCALED | pygame.RESIZABLE   # the web page scales itself
     screen = pygame.display.set_mode((C.WINDOW_W, C.WINDOW_H), flags)
+    if C.IS_WEB:
+        import platform
+        platform.window.window_resize()         # the page may have sized itself before the canvas had its real shape
     clock = pygame.time.Clock()
     game = Game(screen, C.load_config())
     if args.seed is not None:
@@ -392,9 +413,10 @@ def main(argv=None) -> int:
         game.update(dt)
         game.draw()
         pygame.display.flip()
+        await asyncio.sleep(0)                  # lets the browser draw; a no-op on the desktop
     pygame.quit()
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    asyncio.run(main())

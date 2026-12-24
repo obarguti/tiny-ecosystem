@@ -181,6 +181,12 @@ def _fox_leg(p: _Painter, hx: float, phase: float, speed: float, col: Color, foo
 _shadow_cache: Dict[Tuple[int, int], pygame.Surface] = {}
 
 
+def fast_alpha(s: pygame.Surface) -> pygame.Surface:
+    """Run-length encode a finished see-through sprite. Same pixels, but in a browser it draws ~10x faster."""
+    s.set_alpha(255, pygame.RLEACCEL)
+    return s
+
+
 def shadow_sprite(w: int, h: int) -> pygame.Surface:
     """A soft elliptical ground shadow (cached)."""
     key = (w, h)
@@ -193,7 +199,7 @@ def shadow_sprite(w: int, h: int) -> pygame.Surface:
             r = pygame.Rect(0, 0, int(w * f), int(h * f))
             r.center = (w // 2, h // 2)
             pygame.draw.ellipse(s, (30, 50, 20, 20 + i * 5), r)
-        _shadow_cache[key] = s
+        _shadow_cache[key] = fast_alpha(s)
     return s
 
 

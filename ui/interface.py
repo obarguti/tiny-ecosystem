@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 
 import math
+import os
 from typing import Dict, List, Optional, Tuple
 
 import pygame
@@ -99,7 +100,7 @@ class Fonts:
         k = (size, bold)
         f = self.cache.get(k)
         if f is None:
-            f = pygame.font.SysFont("segoeui,tahoma,arial,helvetica", size, bold=bold)
+            f = pygame.font.Font(os.path.join(C.FONT_DIR, "selawkb.ttf" if bold else "selawk.ttf"), size)
             self.cache[k] = f
         return f
 
@@ -149,6 +150,8 @@ class Slider:
 class Interface:
     def __init__(self) -> None:
         self.fonts = Fonts()
+        self.dim: Optional[pygame.Surface] = None      # darkens the game behind a dialog
+        self.dim_strength = -1
         self.actions: List[tuple] = []
         self.pressed: Optional[str] = None
         self.hover_id: Optional[str] = None
@@ -187,7 +190,7 @@ class Interface:
                                    "Double-click a single slider to reset just that one."))
         self.buttons.append(Button("export", pygame.Rect(C.WORLD_AREA_W - 118, C.WORLD_AREA_H + 6, 106, 24), "Export CSV",
                                    "Export CSV: save the day-by-day numbers plus every setting needed to reproduce this run "
-                                   "(seed, start counts, sliders, config) to the exports folder (E)."))
+                                   "(seed, start counts, sliders, config) %s (E)." % ("as a download" if C.IS_WEB else "to the exports folder")))
         self.last_click = ("", 0.0)
         self.sliders: Dict[str, Slider] = {"speed": Slider("speed", pygame.Rect(x0 + 4, 252, w - 8, 12), 0.5, 8.0, SPEEDS)}
         for i, (pid, title, lo, hi, vmin, vmax) in enumerate(PARAMS):
@@ -574,10 +577,15 @@ class Interface:
             return
         t = min(1.0, game.modal_t)
         ease = 1 - (1 - t) ** 3
-        dim = pygame.Surface((C.WINDOW_W, C.WINDOW_H), pygame.SRCALPHA)
-        dim.fill((40, 34, 28, int(130 * ease)))
-        surf.blit(dim, (0, 0))
-        layer = pygame.Surface((C.WINDOW_W, C.WINDOW_H), pygame.SRCALPHA)
+        strength = int(130 * ease)
+        if self.dim is None or self.dim_strength != strength:
+            self.dim = pygame.Surface((C.WINDOW_W, C.WINDOW_H), pygame.SRCALPHA)
+            self.dim.fill((40, 34, 28, strength))
+            art.fast_alpha(self.dim)
+            self.dim_strength = strength
+        surf.blit(self.dim, (0, 0))
+        # once it has faded in, draw straight onto the screen: a full-window layer is slow in a browser
+        layer = surf if t >= 1.0 else pygame.Surface((C.WINDOW_W, C.WINDOW_H), pygame.SRCALPHA)
         if game.modal == "intro":
             self._modal_intro(layer, game, mouse)
         elif game.modal == "menu":
@@ -588,8 +596,9 @@ class Interface:
             self._modal_setup(layer, game, mouse)
         elif game.modal == "end":
             self._modal_end(layer, game, mouse)
-        layer.set_alpha(int(255 * ease))
-        surf.blit(layer, (0, int((1 - ease) * 24)))
+        if layer is not surf:
+            layer.set_alpha(int(255 * ease))
+            surf.blit(layer, (0, int((1 - ease) * 24)))
 
     def _modal_button(self, surf, bid, rect, label, mouse, accent=False):
         b = Button("m_" + bid, rect, label)
