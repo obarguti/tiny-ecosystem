@@ -66,6 +66,7 @@ class Renderer:
     def __init__(self) -> None:
         self.cell = C.CELL
         self.ox, self.oy = C.WORLD_OFFSET
+        self.pick_reach = 22.0                  # how close to an animal a click must be, in pixels
         self.time = 0.0
         self.since_tick = 99.0
         self.move_dur = 0.4
@@ -243,7 +244,7 @@ class Renderer:
 
     def pick_animal(self, world: World, pos: Tuple[int, int]) -> Optional[Animal]:
         mx, my = pos[0] - self.ox, pos[1] - self.oy
-        best, best_d = None, 22.0 ** 2
+        best, best_d = None, self.pick_reach ** 2
         for a in world.rabbits + world.foxes:
             fx, fy = self.feet(a)
             d = (fx - mx) ** 2 + ((fy - 11) - my) ** 2
@@ -347,17 +348,15 @@ class Renderer:
 
         # collect drawables, sorted by ground y so nearer things overlap farther ones
         items: List[tuple] = [(y, 0, spr, pos) for y, spr, pos in env.decor_draw_list()]
-        for a in world.rabbits:
-            items.append((self.feet(a)[1], 1, a))
-        for a in world.foxes:
-            items.append((self.feet(a)[1], 1, a))
+        for a in world.rabbits + world.foxes:
+            foot = self.feet(a)
+            items.append((foot[1], 1, a, foot))
         items.sort(key=lambda it: it[0])
 
         # shadows first (they lie on the ground, below every body)
         for it in items:
             if it[1] == 1:
-                a = it[2]
-                fx, fy = self.feet(a)
+                a, (fx, fy) = it[2], it[3]
                 if a.kind == "rabbit":
                     w, h = 30, 10
                 else:
@@ -370,8 +369,7 @@ class Renderer:
             if it[1] == 0:
                 view.blit(it[2], it[3])
                 continue
-            a = it[2]
-            fx, fy = self.feet(a)
+            a, (fx, fy) = it[2], it[3]
             spr, (ax, ay), lift, sc = self._animal_sprite(a)
             if selected == a.id:
                 sel = (fx, fy)

@@ -10,7 +10,7 @@ import asyncio
 import os
 import random
 import time
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import pygame
 
@@ -23,6 +23,7 @@ from simulation import rules
 from simulation.export import build_csv, export_name, write_export
 from simulation.world import Params, World
 from ui.interface import PRESETS, SPEEDS, TOOLS, Interface
+from ui.phone import NOWHERE, PhoneInterface, phone_size
 
 
 def browser_download(name: str, text: str) -> None:
@@ -33,6 +34,13 @@ def browser_download(name: str, text: str) -> None:
     link.href = "data:text/csv;charset=utf-8," + window.encodeURIComponent(text)
     link.download = name
     link.click()
+
+
+def page_layout() -> Tuple[int, int]:
+    """The canvas size that suits the browser window right now (web build only)."""
+    import platform
+    w, h = platform.window.innerWidth, platform.window.innerHeight
+    return phone_size(w, h) if h > w * 1.1 else (C.WINDOW_W, C.WINDOW_H)
 
 
 class Game:
@@ -58,9 +66,21 @@ class Game:
         self.acc = 0.0
         self.painting = False
         self.last_paint_cell = None
+        self.still: Optional[tuple] = None      # what the phone dialog on screen shows, see draw()
         self.running = True
         self.world: World = None  # type: ignore[assignment]
         self.new_world()
+
+    def set_layout(self, size: Tuple[int, int]) -> None:
+        """Resize the canvas and swap the controls: tall means the phone layout, anything else the desktop one."""
+        phone = size[1] > size[0]
+        self.screen = pygame.display.set_mode(size)
+        old = self.ui
+        self.ui = PhoneInterface(size[1], getattr(old, "tab", "tools")) if phone else Interface()
+        self.ui.now = old.now
+        self.painting = False
+        self.still = None
+        self.renderer.pick_reach = 48.0 if phone else 22.0      # fingers are less precise than a mouse
 
     # ------------------------------------------------------------ world management
     def new_world(self, seed: Optional[int] = None, challenge: Optional[Challenge] = None) -> None:
@@ -339,9 +359,14 @@ class Game:
             pygame.image.save(self.screen, path)
 
     # ------------------------------------------------------------ drawing
-    def draw(self) -> None:
-        mouse = pygame.mouse.get_pos()
-        hover = self.renderer.cell_at(mouse) if (not self.modal and mouse[0] < C.WORLD_AREA_W
+    def draw(self) -> bool:
+        """Draw one frame. Returns False if the screen already shows it (a phone dialog that is just sitting there)."""
+        still = (self.modal, self.world.seed, tuple(self.spec.values())) if self.ui.touch and self.modal else None
+        if still is not None and still == self.still:
+            return False
+        self.still = still
+        mouse = NOWHERE if self.ui.touch else pygame.mouse.get_pos()
+        hover = self.renderer.cell_at(mouse) if (not self.modal and 0 <= mouse[0] < C.WORLD_AREA_W
                                                   and mouse[1] < C.WORLD_AREA_H) else None
         self.renderer.draw(self.screen, self.world, self.selected, hover, self.tool)
         self.ui.draw_world_overlays(self.screen, self)
@@ -349,6 +374,7 @@ class Game:
         self.ui.draw_sidebar(self.screen, self, mouse)
         self.ui.draw_modal(self.screen, self, mouse)
         self.ui.draw_tooltip(self.screen, self, mouse)
+        return True
 
 
 async def main(argv=None) -> int:
@@ -361,6 +387,8 @@ async def main(argv=None) -> int:
     ap.add_argument("--modal", choices=["intro", "menu", "outcome", "setup"], help="(screenshot) show a dialog")
     ap.add_argument("--tool", choices=[t[0] for t in TOOLS], help="(screenshot) active tool")
     ap.add_argument("--select", type=int, default=None, help="(screenshot) select the animal with this id")
+    ap.add_argument("--phone", type=int, metavar="HEIGHT", help="(screenshot) phone layout for a 390 x HEIGHT screen")
+    ap.add_argument("--tab", default="tools", help="(screenshot) open tab in the phone layout")
     args = ap.parse_args([] if C.IS_WEB else argv)
 
     if C.IS_WEB:
@@ -371,11 +399,11 @@ async def main(argv=None) -> int:
     pygame.display.set_caption("Tiny Ecosystem v" + VERSION)
     flags = 0 if args.screenshot or C.IS_WEB else pygame.SCALED | pygame.RESIZABLE   # the web page scales itself
     screen = pygame.display.set_mode((C.WINDOW_W, C.WINDOW_H), flags)
-    if C.IS_WEB:
-        import platform
-        platform.window.window_resize()         # the page may have sized itself before the canvas had its real shape
     clock = pygame.time.Clock()
     game = Game(screen, C.load_config())
+    if args.phone:
+        game.set_layout(phone_size(390, args.phone))
+        screen = game.screen
     if args.seed is not None:
         game.new_world(seed=args.seed)
     if args.challenge:
@@ -386,6 +414,8 @@ async def main(argv=None) -> int:
         game.playing = bool(args.screenshot) is False and not args.challenge
 
     if args.screenshot:
+        if args.phone:
+            game.ui.open_tab(args.tab)
         for _ in range(args.days):
             game.step_once()
             game.renderer.update(0.12)
@@ -405,14 +435,22 @@ async def main(argv=None) -> int:
         print("saved", args.screenshot)
         return 0
 
+    layout, next_look = None, 0.0
     while game.running:
         dt = min(clock.tick(C.FPS) / 1000.0, 0.05)
+        if C.IS_WEB and game.ui.now >= next_look:       # follow the page when a phone is turned or a window resized
+            next_look = game.ui.now + 0.3
+            if page_layout() != layout:
+                layout = page_layout()
+                game.set_layout(layout)
+                import platform
+                platform.window.window_resize()         # pygbag fits the canvas to the page by its current shape
         for ev in pygame.event.get():
             game.handle_event(ev)
         game.apply_ui_actions()
         game.update(dt)
-        game.draw()
-        pygame.display.flip()
+        if game.draw():
+            pygame.display.flip()
         await asyncio.sleep(0)                  # lets the browser draw; a no-op on the desktop
     pygame.quit()
     return 0

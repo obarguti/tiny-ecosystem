@@ -21,11 +21,22 @@ FOLDERS = ["assets", "gameplay", "graphics", "simulation", "ui"]
 
 # pygbag's page assumes a 16:9 game and a grey background; make it match ours. (old text, new text)
 PAGE_FIXES = [
+    # without minimum-scale a phone zooms out after it is turned, and the game no longer fits
+    ('<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+     '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">'),
+    ('<meta name="viewport" content="height=device-height, initial-scale=1.0">\n', ""),
     ("fb_ar   :  1.77", "fb_ar   :  1.6"),
     ('body.style.background = "#7f7f7f"', 'body.style.background = "#c4ceb0"'),
     ("background-color:powderblue", "background-color:#c4ceb0"),
     ("background: green;", "background: #f7f0e2; border-radius: 12px; font-family: sans-serif;"),
     ("canvas.emscripten {", "canvas.emscripten {\n            outline: none;"),
+    ("        body {\n", "        html, body { touch-action: none; overscroll-behavior: none; overflow: hidden; }\n"
+     "        #turn { display: none; }\n"
+     "        @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {\n"
+     "            #turn { display: flex; align-items: center; justify-content: center; position: fixed; inset: 0;\n"
+     "                    z-index: 9999999; background: #c4ceb0; color: #3c322a; font: bold 22px sans-serif; }\n"
+     "        }\n        body {\n"),
+    ('<div id="infobox">', '<div id="turn">Turn your phone upright to play</div>\n    <div id="infobox">'),
     ("color: blue;", "color: #3c322a;"),
     ("Loading, please wait ...", "Growing the meadow... the first visit can take a little while."),
 ]

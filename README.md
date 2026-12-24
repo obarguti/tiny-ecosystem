@@ -24,6 +24,9 @@ python web/build.py --serve                    # build, then open http://127.0.0
 The page is built into `build/web/`; it needs an internet connection because the Python runtime loads from
 pygbag's CDN. In the browser, **Export CSV** downloads the file instead of saving it to `exports/`.
 
+On an upright phone (or any window taller than it is wide) the game switches to a touch layout, `ui/phone.py`.
+Preview it without a phone: `python main.py --phone 664 --tab rules --screenshot phone.png`.
+
 ## How to play
 
 | Do this | To get this |
@@ -69,7 +72,7 @@ main.py                 app loop, input, glue
 config.py               loads the numbers; defaults.json holds them, config.json overrides
 simulation/             world.py, animals.py, rules.py    <- no Pygame in here
 graphics/               renderer.py, animals.py, environment.py
-ui/                     interface.py, graph.py
+ui/                     interface.py, phone.py, graph.py
 gameplay/               challenges.py, explain.py
 assets/                 fonts (Selawik, SIL Open Font License)
 web/                    build.py makes the browser version

@@ -148,6 +148,9 @@ class Slider:
 
 
 class Interface:
+    touch = False               # True in the phone layout: no hovering, bigger targets
+    grab = (16, 22)             # how far outside a slider a click still counts
+
     def __init__(self) -> None:
         self.fonts = Fonts()
         self.dim: Optional[pygame.Surface] = None      # darkens the game behind a dialog
@@ -161,7 +164,10 @@ class Interface:
         self.modal_sliders: Dict[str, Slider] = {}
         self.now = 0.0
         self.icons = self._make_icons()
+        self.last_click = ("", 0.0)
+        self._build_controls()
 
+    def _build_controls(self) -> None:
         x0 = C.WORLD_AREA_W + 16
         w = C.SIDEBAR_W - 32
         self.x0, self.w = x0, w
@@ -191,7 +197,6 @@ class Interface:
         self.buttons.append(Button("export", pygame.Rect(C.WORLD_AREA_W - 118, C.WORLD_AREA_H + 6, 106, 24), "Export CSV",
                                    "Export CSV: save the day-by-day numbers plus every setting needed to reproduce this run "
                                    "(seed, start counts, sliders, config) %s (E)." % ("as a download" if C.IS_WEB else "to the exports folder")))
-        self.last_click = ("", 0.0)
         self.sliders: Dict[str, Slider] = {"speed": Slider("speed", pygame.Rect(x0 + 4, 252, w - 8, 12), 0.5, 8.0, SPEEDS)}
         for i, (pid, title, lo, hi, vmin, vmax) in enumerate(PARAMS):
             self.sliders[pid] = Slider(pid, pygame.Rect(x0 + 4, 474 + i * 58 + 18, w - 8, 12), vmin, vmax)
@@ -226,7 +231,7 @@ class Interface:
         if game.modal:
             if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 for sl in self.modal_sliders.values():
-                    if sl.rect.inflate(16, 22).collidepoint(ev.pos):
+                    if sl.rect.inflate(self.grab).collidepoint(ev.pos):
                         self.dragging = sl
                         self._set_slider(sl, ev.pos[0])
                         return True
@@ -247,7 +252,7 @@ class Interface:
             if ev.pos[0] < C.WORLD_AREA_W and ev.pos[1] < C.WORLD_AREA_H:
                 return False
             for sid, sl in self.sliders.items():
-                if sl.rect.inflate(16, 22).collidepoint(ev.pos):
+                if sl.rect.inflate(self.grab).collidepoint(ev.pos):
                     last_id, last_t = self.last_click
                     self.last_click = (sid, time.monotonic())
                     if last_id == sid and time.monotonic() - last_t < 0.45:
@@ -575,17 +580,20 @@ class Interface:
         self.modal_sliders = {}
         if not game.modal:
             return
-        t = min(1.0, game.modal_t)
+        t = 1.0 if self.touch else min(1.0, game.modal_t)
         ease = 1 - (1 - t) ** 3
         strength = int(130 * ease)
-        if self.dim is None or self.dim_strength != strength:
-            self.dim = pygame.Surface((C.WINDOW_W, C.WINDOW_H), pygame.SRCALPHA)
+        if self.dim is None or self.dim_strength != strength or self.dim.get_size() != surf.get_size():
+            self.dim = pygame.Surface(surf.get_size(), pygame.SRCALPHA)
             self.dim.fill((40, 34, 28, strength))
             art.fast_alpha(self.dim)
             self.dim_strength = strength
-        surf.blit(self.dim, (0, 0))
+        if self.touch and game.modal == "setup":
+            surf.blit(self.dim, (0, C.WORLD_AREA_H))   # keep the meadow bright: it previews the setup
+        else:
+            surf.blit(self.dim, (0, 0))
         # once it has faded in, draw straight onto the screen: a full-window layer is slow in a browser
-        layer = surf if t >= 1.0 else pygame.Surface((C.WINDOW_W, C.WINDOW_H), pygame.SRCALPHA)
+        layer = surf if t >= 1.0 else pygame.Surface(surf.get_size(), pygame.SRCALPHA)
         if game.modal == "intro":
             self._modal_intro(layer, game, mouse)
         elif game.modal == "menu":

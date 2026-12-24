@@ -79,6 +79,8 @@ class Environment:
         self._tuft_cache: Dict[Tuple[int, int, int], pygame.Surface] = {}
         self.layer = pygame.Surface(self.size)          # ground + grass + flowers, redrawn when they change
         self._layer_key = None
+        self._cell_blits: Dict[Tuple[int, int, int, int], List[tuple]] = {}
+        self._flower_cache: Dict[Tuple[int, int], tuple] = {}
         self.decor_sprites: Dict[Tuple[str, int], pygame.Surface] = {}
         for kind in ("rock", "bush"):
             for v in range(4):
@@ -173,21 +175,38 @@ class Environment:
         layer, c = self.layer, self.cell
         layer.blit(self.ground, (0, 0))
         blits = []
+        frame, cache = sway % SWAY_FRAMES, self._cell_blits
         for y in range(self.rows):
             lv_row = self.cell_level[y]
             for x in range(self.cols):
-                lvl = lv_row[x]
-                cnt = (1, 2, 3, 3)[lvl]
-                bx, by = x * c, y * c
-                for ox, oy, var, ph in self.tufts[y][x][:cnt]:
-                    sp = self.tuft(lvl, var, (sway + ph) % SWAY_FRAMES)
-                    blits.append((sp, (bx + ox - TUFT_W / 2, by + oy - TUFT_H + 3)))
+                cell_key = (x, y, lv_row[x], frame)
+                tufts = cache.get(cell_key)
+                if tufts is None:
+                    tufts = cache[cell_key] = self._cell_tufts(*cell_key)
+                blits += tufts
         layer.fblits(blits)
         # flowers only grow where grass is present
-        for d, col in zip(self.flowers, self.flower_colors):
+        for i, d in enumerate(self.flowers):
             if grass[d.y][d.x] > 30:
-                self._draw_flower(layer, (d.x + d.fx) * c, (d.y + d.fy) * c, col, sway + d.x * 3 + d.y)
+                layer.blit(*self._flower(i, (sway + d.x * 3 + d.y) % SWAY_FRAMES))
         return layer
+
+    def _cell_tufts(self, x: int, y: int, lvl: int, frame: int) -> List[tuple]:
+        """What to draw for one cell: (sprite, position) pairs."""
+        c = self.cell
+        return [(self.tuft(lvl, var, (frame + ph) % SWAY_FRAMES), (x * c + ox - TUFT_W / 2, y * c + oy - TUFT_H + 3))
+                for ox, oy, var, ph in self.tufts[y][x][:(1, 2, 3, 3)[lvl]]]
+
+    def _flower(self, i: int, frame: int) -> Tuple[pygame.Surface, Tuple[int, int]]:
+        item = self._flower_cache.get((i, frame))
+        if item is None:
+            d, c = self.flowers[i], self.cell
+            x, y = (d.x + d.fx) * c, (d.y + d.fy) * c
+            left, top = int(x) - 12, int(y) - 20
+            s = pygame.Surface((24, 24), pygame.SRCALPHA)
+            self._draw_flower(s, x - left, y - top, self.flower_colors[i], frame)
+            item = self._flower_cache[(i, frame)] = (fast_alpha(s), (left, top))
+        return item
 
     @staticmethod
     def _draw_flower(surf: pygame.Surface, x: float, y: float, col: Color, tick: int) -> None:
